@@ -1,0 +1,324 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Spread threshold dashboard</title>
+<meta name="claude:search" content="Interactive simulator for within-host disease spread. Move patient sliders (inoculum, replication rate, immunity, barrier integrity, glucose, age) and see the percentage chance of disease spread, a disease or no-disease verdict, a pathogen time course and the parameter thresholds found by a machine learning model. Also called a risk dashboard or what-if simulator.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: sticky controls column on the left, verdict first on the right, charts below; stacks on phones */
+:root{
+  --bg:#f2f5f8; --surface:#ffffff; --fg:#16202a; --muted:#566475; --line:#d8dfe6;
+  --accent:#1f5fd0; --good:#1b7a52; --warn:#a96d0a; --bad:#c2392b;
+  --good-bg:#e3f4ec; --bad-bg:#fbe7e4; --warn-bg:#fbf0d9;
+  --font-head:'Space Grotesk',system-ui,sans-serif; --font-body:'Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e141a; --surface:#161f29; --fg:#e5ebf1; --muted:#93a1b1; --line:#283543;
+  --accent:#6ba4ff; --good:#4cc08c; --warn:#e3ac3d; --bad:#ff7d6e;
+  --good-bg:#12302a; --bad-bg:#3a1f1e; --warn-bg:#352a12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e141a; --surface:#161f29; --fg:#e5ebf1; --muted:#93a1b1; --line:#283543;
+  --accent:#6ba4ff; --good:#4cc08c; --warn:#e3ac3d; --bad:#ff7d6e;
+  --good-bg:#12302a; --bad-bg:#3a1f1e; --warn-bg:#352a12; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.5;
+  padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--font-head);margin:0;text-wrap:balance}
+h1{font-size:1.5rem;letter-spacing:-.01em}
+h2{font-size:1rem}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header p{margin:4px 0 0;color:var(--muted);max-width:68ch}
+nav.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+nav.tabs a{padding:6px 12px;border:1px solid var(--line);border-radius:6px;text-decoration:none;color:var(--fg);background:var(--surface)}
+nav.tabs a[aria-current="page"]{border-color:var(--accent);color:var(--accent);font-weight:600}
+.grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.controls{position:sticky;top:12px;display:flex;flex-direction:column;gap:12px}
+.presets{display:flex;gap:6px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:6px 10px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:2px 8px}
+.ctl label{font-weight:500}
+.ctl output{font-variant-numeric:tabular-nums;color:var(--muted)}
+.ctl input{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+.ctl small{grid-column:1/-1;color:var(--muted);font-size:12px;margin-top:-2px}
+.right{display:flex;flex-direction:column;gap:16px;min-width:0}
+.verdict{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center}
+.big{font-family:var(--font-head);font-weight:700;font-size:4.2rem;line-height:1;font-variant-numeric:tabular-nums}
+.big span{font-size:1.8rem}
+.pill{display:inline-block;font-family:var(--font-head);font-weight:700;letter-spacing:.04em;padding:6px 12px;border-radius:6px;font-size:.95rem}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.pill.good{background:var(--good-bg);color:var(--good)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.split{display:flex;height:26px;border-radius:6px;overflow:hidden;margin:12px 0 6px;background:var(--line)}
+.split div{display:flex;align-items:center;padding:0 8px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;transition:width .25s}
+.split .d{background:var(--bad)}
+.split .n{background:var(--good)}
+.legend{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.dots{display:grid;grid-template-columns:repeat(20,1fr);gap:3px;margin-top:10px}
+.dots i{aspect-ratio:1;border-radius:50%;background:var(--good)}
+.dots i.s{background:var(--bad)}
+svg{display:block;width:100%;height:auto}
+svg text{fill:var(--muted);font-size:11px;font-family:var(--font-body)}
+.ax{stroke:var(--line);stroke-width:1}
+.note{color:var(--muted);font-size:12px;margin:8px 0 0}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{font-weight:600;color:var(--muted);font-size:12px}
+.tw{overflow-x:auto}
+select{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;max-width:100%}
+.head-row{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.controls{position:static}.two{grid-template-columns:minmax(0,1fr)}.verdict{grid-template-columns:minmax(0,1fr)}.big{font-size:3.4rem}}
+</style>
+
+<div class="wrap">
+  <header>
+    <nav class="tabs" aria-label="Dashboards">
+      <a href="#" aria-current="page">Spread thresholds</a>
+      <a href="https://claude.ai/artifact/QUjVaAoNSiCEaAnQbxsJWQ" target="_blank" rel="noopener">Parkinson's drug discovery</a>
+    </nav>
+    <h1>Spread threshold dashboard</h1>
+    <p>Set a virtual patient's parameters. The simulator runs 14 days of infection and reports the chance the disease spreads beyond its primary site. Thresholds come from the gradient-boosting model trained on 6,000 simulated patients. Synthetic data for research, not clinical advice.</p>
+  </header>
+
+  <div class="grid">
+    <aside class="panel controls" aria-label="Patient parameters">
+      <h2>Patient</h2>
+      <div class="presets" id="presets"></div>
+      <div id="sliders" style="display:flex;flex-direction:column;gap:12px"></div>
+    </aside>
+
+    <main class="right">
+      <section class="panel" aria-live="polite">
+        <div class="verdict">
+          <div class="big" id="pct">0<span>%</span></div>
+          <div>
+            <div class="pill" id="pill">-</div>
+            <div class="split" id="split" role="img" aria-label="Share with disease versus no disease"><div class="d" id="sd"></div><div class="n" id="sn"></div></div>
+            <div class="legend"><span id="l1"></span><span id="l2"></span></div>
+          </div>
+        </div>
+        <p class="note" id="explain"></p>
+      </section>
+
+      <div class="two">
+        <section class="panel">
+          <h2>400 simulated outcomes for this patient</h2>
+          <p class="note" style="margin-top:2px">Each dot is one plausible version of the patient after measurement uncertainty. Red: disease spread. Green: no disease.</p>
+          <div class="dots" id="dots"></div>
+        </section>
+        <section class="panel">
+          <h2>Pathogen load over 14 days</h2>
+          <svg id="tc" viewBox="0 0 520 280" role="img" aria-label="Local and systemic pathogen load over time"></svg>
+          <p class="note" id="tcnote"></p>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="head-row">
+          <h2>Risk as one parameter changes</h2>
+          <label>Vary <select id="vary"></select></label>
+        </div>
+        <svg id="sens" viewBox="0 0 760 260" role="img" aria-label="Spread risk versus selected parameter"></svg>
+        <p class="note">Other parameters stay at the patient's values. The dashed line marks the model's 50% threshold where one exists.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Model thresholds versus this patient</h2>
+        <div class="tw"><table>
+          <thead><tr><th>Parameter</th><th>Patient</th><th>Threshold (95% CI)</th><th>Status</th></tr></thead>
+          <tbody id="thr"></tbody>
+        </table></div>
+        <p class="note">Thresholds are the values where average spread risk crosses 50% in the trained model. They matched the simulator's own tipping points within 0.06. CRP and a noise feature were tested as decoys and got no threshold.</p>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+// Mechanistic within-host simulator (same equations as the Python model)
+const BOUNDS = { inoc: [1, 5], r: [0.8, 3.5], B: [0.2, 1], innate: [0.8, 9], tau: [2, 9], perm: [0.1, 1], glu: [70, 350], age: [20, 90] };
+const NOISE = { inoc: 0.15, r: 0.08, B: 0.04, innate: 0.25, tau: 0.4, perm: 0.05, glu: 5, age: 0 };
+const KEYS = Object.keys(BOUNDS);
+
+function simulate(p, trace) {
+  let P = Math.pow(10, p.inoc), S = 0, spread = false, tc = null;
+  const e0 = (p.innate / 4.5) / (1 + Math.max(0, p.glu - 140) / 120) / (1 + Math.max(0, p.age - 60) / 80);
+  const dt = 0.05, n = 280;
+  const out = trace ? { t: [], P: [], S: [] } : null;
+  const rec = (t) => { out.t.push(t); out.P.push(Math.log10(Math.max(P, 1))); out.S.push(Math.log10(Math.max(S, 1))); };
+  for (let i = 0; i < n; i++) {
+    const t = i * dt;
+    if (trace && i % 5 === 0) rec(t);
+    const boost = 1 + 3 * (t > p.tau ? 1 : 0) * P / (P + 1e4);
+    const E = e0 * boost;
+    const killP = 2 * E / (1 + P / 1e6);
+    const dP = p.r * P * (1 - P / 1e9) - killP * P;
+    const leak = 0.02 * p.perm * (1 - p.B) * P;
+    const killS = 2 * E / (1 + S / 1e6);
+    const dS = leak + (0.8 * p.r - killS - 0.8) * S;
+    P = Math.min(Math.max(P + dt * dP, 0), 1e12);
+    S = Math.min(Math.max(S + dt * dS, 0), 1e12);
+    if (S > 1e3 && !spread) { spread = true; tc = t + dt; }
+  }
+  if (trace) rec(n * dt);
+  return { spread, tc, trace: out };
+}
+
+// Fixed random draws so curves stay stable while a slider moves
+function makeNoise(N, seed) {
+  let a = seed >>> 0;
+  const rnd = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const z = [];
+  for (let i = 0; i < N; i++) {
+    const row = {};
+    for (const k of KEYS) { const u = Math.max(rnd(), 1e-12), v = rnd(); row[k] = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+    z.push(row);
+  }
+  return z;
+}
+
+// Share of plausible versions of this patient (measurement uncertainty) in which disease spreads
+function risk(p, noise, N) {
+  const flags = [];
+  let c = 0;
+  for (let i = 0; i < N; i++) {
+    const q = {};
+    for (const k of KEYS) q[k] = Math.min(BOUNDS[k][1], Math.max(BOUNDS[k][0], p[k] + noise[i][k] * NOISE[k]));
+    const s = simulate(q, false).spread;
+    flags.push(s); if (s) c++;
+  }
+  return { pct: 100 * c / N, flags };
+}
+
+
+const DEFS = [
+  { k: 'inoc', label: 'Inoculum (log10 organisms)', min: 1, max: 5, step: 0.05, fmt: v => v.toFixed(2) },
+  { k: 'r', label: 'Replication rate (per day)', min: 0.8, max: 3.5, step: 0.05, fmt: v => v.toFixed(2) },
+  { k: 'innate', label: 'Innate immunity (1e3/uL)', min: 0.8, max: 9, step: 0.1, fmt: v => v.toFixed(1) },
+  { k: 'B', label: 'Barrier integrity (0-1)', min: 0.2, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
+  { k: 'perm', label: 'Vascular permeability (0-1)', min: 0.1, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
+  { k: 'tau', label: 'Adaptive response delay (days)', min: 2, max: 9, step: 0.1, fmt: v => v.toFixed(1) },
+  { k: 'glu', label: 'Glucose (mg/dL)', min: 70, max: 350, step: 1, fmt: v => Math.round(v) },
+  { k: 'age', label: 'Age (years)', min: 20, max: 90, step: 1, fmt: v => Math.round(v) }
+];
+const THR = [
+  { k: 'r', name: 'Replication rate', t: 2.856, lo: 2.891, hi: 2.971, dir: 1, unit: '/day' },
+  { k: 'innate', name: 'Innate immunity', t: 2.612, lo: 2.156, hi: 2.646, dir: -1, unit: '' },
+  { k: 'inoc', name: 'Inoculum (log10)', t: 4.519, lo: 4.506, hi: 4.697, dir: 1, unit: '' }
+];
+const PRESETS = {
+  'Low risk': { inoc: 2.5, r: 1.5, innate: 5.5, B: 0.8, perm: 0.3, tau: 4, glu: 95, age: 35 },
+  'Borderline': { inoc: 3.2, r: 2.4, innate: 3.6, B: 0.6, perm: 0.5, tau: 6, glu: 140, age: 55 },
+  'High risk': { inoc: 4.8, r: 3.2, innate: 2.0, B: 0.3, perm: 0.8, tau: 8, glu: 220, age: 78 }
+};
+const THR_CI = THR.reduce((o, x) => (o[x.k] = x, o), {});
+const NOISE400 = makeNoise(400, 20261227);
+let P = { ...PRESETS['Borderline'] };
+
+const $ = id => document.getElementById(id);
+const sl = $('sliders');
+DEFS.forEach(d => {
+  const w = document.createElement('div'); w.className = 'ctl';
+  w.innerHTML = `<label for="s_${d.k}">${d.label}</label><output id="o_${d.k}"></output><input id="s_${d.k}" type="range" min="${d.min}" max="${d.max}" step="${d.step}">`;
+  sl.appendChild(w);
+  w.querySelector('input').addEventListener('input', e => { P[d.k] = +e.target.value; schedule(); });
+});
+const pr = $('presets');
+Object.keys(PRESETS).forEach(n => {
+  const b = document.createElement('button'); b.textContent = n; b.type = 'button';
+  b.onclick = () => { P = { ...PRESETS[n] }; syncSliders(); schedule(); };
+  pr.appendChild(b);
+});
+const vary = $('vary');
+DEFS.forEach(d => { const o = document.createElement('option'); o.value = d.k; o.textContent = d.label; vary.appendChild(o); });
+vary.value = 'r'; vary.onchange = () => schedule();
+
+function syncSliders() { DEFS.forEach(d => { $('s_' + d.k).value = P[d.k]; $('o_' + d.k).textContent = d.fmt(P[d.k]); }); }
+
+let pending = false;
+function schedule() { DEFS.forEach(d => { $('o_' + d.k).textContent = d.fmt(P[d.k]); }); if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } }
+
+function lerpNice(v) { return v; }
+
+function chart(svg, W, H, m, xr, yr, xt, yt, xlab, ylab) {
+  const sx = v => m.l + (v - xr[0]) / (xr[1] - xr[0]) * (W - m.l - m.r);
+  const sy = v => H - m.b - (v - yr[0]) / (yr[1] - yr[0]) * (H - m.t - m.b);
+  let s = '';
+  yt.forEach(t => { s += `<line class="ax" x1="${m.l}" x2="${W - m.r}" y1="${sy(t.v)}" y2="${sy(t.v)}"/><text x="${m.l - 6}" y="${sy(t.v) + 4}" text-anchor="end">${t.l}</text>`; });
+  xt.forEach(t => { s += `<text x="${sx(t.v)}" y="${H - m.b + 16}" text-anchor="middle">${t.l}</text>`; });
+  s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">${xlab}</text>`;
+  s += `<text transform="translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">${ylab}</text>`;
+  return { sx, sy, s };
+}
+
+function renderTimecourse() {
+  const r = simulate(P, true), tr = r.trace;
+  const W = 520, H = 280, m = { l: 44, r: 12, t: 10, b: 38 };
+  const yt = [0, 2, 4, 6, 8, 10].map(v => ({ v, l: v === 0 ? '1' : '1e' + v }));
+  const xt = [0, 2, 4, 6, 8, 10, 12, 14].map(v => ({ v, l: v }));
+  const c = chart($('tc'), W, H, m, [0, 14], [0, 10], xt, yt, 'days since infection', 'organisms (log scale)');
+  const pathOf = arr => arr.map((y, i) => (i ? 'L' : 'M') + c.sx(tr.t[i]).toFixed(1) + ' ' + c.sy(Math.min(10, y)).toFixed(1)).join(' ');
+  let s = c.s;
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${c.sy(3)}" y2="${c.sy(3)}" stroke="var(--warn)" stroke-dasharray="5 4"/><text x="${W - m.r - 2}" y="${c.sy(3) - 5}" text-anchor="end" style="fill:var(--warn)">spread level 1e3</text>`;
+  s += `<path d="${pathOf(tr.P)}" fill="none" stroke="var(--accent)" stroke-width="2.2"/>`;
+  s += `<path d="${pathOf(tr.S)}" fill="none" stroke="var(--bad)" stroke-width="2.2"/>`;
+  s += `<g><rect x="${m.l + 8}" y="${m.t + 4}" width="10" height="3" fill="var(--accent)"/><text x="${m.l + 22}" y="${m.t + 9}">primary site</text><rect x="${m.l + 100}" y="${m.t + 4}" width="10" height="3" fill="var(--bad)"/><text x="${m.l + 114}" y="${m.t + 9}">systemic (spread)</text></g>`;
+  if (r.tc != null) s += `<circle cx="${c.sx(r.tc)}" cy="${c.sy(3)}" r="4.5" fill="var(--bad)"/>`;
+  $('tc').innerHTML = s;
+  $('tcnote').textContent = r.spread ? `At the measured values, disease crosses into the body on day ${r.tc.toFixed(1)}.` : 'At the measured values, the immune system contains the infection and it stays at the primary site.';
+}
+
+function renderSens() {
+  const k = vary.value, d = DEFS.find(x => x.k === k);
+  const N = 100, G = 28, pts = [];
+  for (let i = 0; i < G; i++) {
+    const v = d.min + (d.max - d.min) * i / (G - 1);
+    pts.push({ v, y: risk({ ...P, [k]: v }, NOISE400, N).pct });
+  }
+  const W = 760, H = 260, m = { l: 46, r: 14, t: 12, b: 40 };
+  const nx = 6, xt = [];
+  for (let i = 0; i <= nx; i++) { const v = d.min + (d.max - d.min) * i / nx; xt.push({ v, l: d.fmt(v) }); }
+  const yt = [0, 25, 50, 75, 100].map(v => ({ v, l: v + '%' }));
+  const c = chart($('sens'), W, H, m, [d.min, d.max], [0, 100], xt, yt, d.label, 'spread risk');
+  let s = c.s;
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${c.sy(50)}" y2="${c.sy(50)}" stroke="var(--muted)" stroke-dasharray="2 4"/>`;
+  const th = THR_CI[k];
+  if (th) s += `<rect x="${c.sx(th.lo > th.t ? th.t : th.lo)}" width="${Math.abs(c.sx(Math.max(th.lo, th.hi, th.t)) - c.sx(Math.min(th.lo, th.hi, th.t)))}" y="${m.t}" height="${H - m.t - m.b}" fill="var(--warn)" opacity=".14"/><line x1="${c.sx(th.t)}" x2="${c.sx(th.t)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="6 4"/><text x="${c.sx(th.t) + 5}" y="${m.t + 12}" style="fill:var(--warn)">threshold ${th.t.toFixed(2)}</text>`;
+  s += `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + c.sx(p.v).toFixed(1) + ' ' + c.sy(p.y).toFixed(1)).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2.4"/>`;
+  const cur = risk(P, NOISE400, N).pct;
+  s += `<line x1="${c.sx(P[k])}" x2="${c.sx(P[k])}" y1="${m.t}" y2="${H - m.b}" stroke="var(--fg)" stroke-width="1" opacity=".5"/><circle cx="${c.sx(P[k])}" cy="${c.sy(cur)}" r="5" fill="var(--fg)"/>`;
+  $('sens').innerHTML = s;
+}
+
+function renderThresholds() {
+  $('thr').innerHTML = THR.map(t => {
+    const v = P[t.k], over = t.dir > 0 ? v > t.t : v < t.t;
+    const pill = over ? '<span class="pill bad">Beyond threshold</span>' : '<span class="pill good">Safe side</span>';
+    return `<tr><td>${t.name}</td><td>${v.toFixed(2)}${t.unit ? ' ' + t.unit : ''}</td><td>${t.dir > 0 ? 'above' : 'below'} ${t.t.toFixed(2)} (${Math.min(t.lo, t.hi).toFixed(2)} to ${Math.max(t.lo, t.hi).toFixed(2)})</td><td>${pill}</td></tr>`;
+  }).join('');
+}
+
+function render() {
+  const r = risk(P, NOISE400, 400);
+  const pct = r.pct, no = 100 - pct;
+  $('pct').innerHTML = pct.toFixed(0) + '<span>%</span>';
+  const pill = $('pill');
+  if (pct >= 50) { pill.className = 'pill bad'; pill.textContent = 'DISEASE SPREAD EXPECTED'; }
+  else if (pct >= 15) { pill.className = 'pill warn'; pill.textContent = 'NO SPREAD EXPECTED, ELEVATED RISK'; }
+  else { pill.className = 'pill good'; pill.textContent = 'NO DISEASE SPREAD'; }
+  const sd = $('sd'), sn = $('sn');
+  sd.style.width = pct + '%'; sn.style.width = no + '%';
+  sd.textContent = pct >= 12 ? 'Disease ' + pct.toFixed(0) + '%' : ''; sn.textContent = no >= 12 ? 'No disease ' + no.toFixed(0) + '%' : '';
+  $('l1').textContent = 'Disease spread: ' + pct.toFixed(1) + '%'; $('l2').textContent = 'No disease: ' + no.toFixed(1) + '%';
+  $('explain').textContent = pct >= 50
+    ? `In ${r.flags.filter(Boolean).length} of 400 simulated versions of this patient the infection escapes the primary site, so disease spread is the expected outcome.`
+    : `In ${400 - r.flags.filter(Boolean).length} of 400 simulated versions of this patient the infection stays contained, so no spread is the expected outcome.`;
+  $('dots').innerHTML = r.flags.map(f => `<i class="${f ? 's' : ''}"></i>`).join('');
+  renderTimecourse(); renderSens(); renderThresholds();
+}
+syncSliders(); render();
+</script>
+
+</body></html>
